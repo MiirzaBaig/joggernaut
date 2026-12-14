@@ -53,10 +53,15 @@ def check_skills():
     rules = RULES_RE.search(open("snippets/AGENTS.md").read())
     if not rules:
         err("snippets/AGENTS.md has no rules block")
+
+    def check_rules(path, text):
+        if not rules or RULES_RE.findall(text) != [rules.group(0)]:
+            err("%s: expected one rules block matching snippets/AGENTS.md" % path)
+
     if not os.path.isfile("AGENTS.md"):
         err("AGENTS.md: missing file")
-    elif rules and RULES_RE.findall(open("AGENTS.md").read()) != [rules.group(0)]:
-        err("AGENTS.md: expected one rules block matching snippets/AGENTS.md")
+    else:
+        check_rules("AGENTS.md", open("AGENTS.md").read())
     for path in skills:
         d = os.path.basename(os.path.dirname(path))
         text = open(path).read()
@@ -81,9 +86,7 @@ def check_skills():
             err("%s: compatibility over 500 characters" % path)
         if len(text.splitlines()) > 500:
             err("%s: over 500 lines" % path)
-        m = RULES_RE.search(text)
-        if not m or not rules or m.group(0) != rules.group(0):
-            err("%s: rules block differs from snippets/AGENTS.md" % path)
+        check_rules(path, text)
         mp = os.path.join(os.path.dirname(path), "scripts", "measure.py")
         if "measure.py" in body:
             if not os.path.exists(mp):

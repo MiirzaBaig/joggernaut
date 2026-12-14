@@ -68,6 +68,15 @@ with tempfile.TemporaryDirectory() as t:
         if r.returncode != expected or (expected and "FAIL AGENTS.md:" not in r.stdout):
             bad.append("check.py: root rules %s: %s%s" % (case, r.stdout, r.stderr))
 
+    # a matching first block must not hide a conflicting second one
+    shutil.copy(ROOT + "/AGENTS.md", t)
+    skill = "skills/ci-cache/SKILL.md"
+    with open(os.path.join(t, skill), "a") as f:
+        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
+    r = run(["tools/check.py"], cwd=t)
+    if r.returncode != 1 or "FAIL %s:" % skill not in r.stdout:
+        bad.append("check.py: duplicate skill rules: " + r.stdout + r.stderr)
+
 
 # measure.py on the recorded histories
 r = run([M, "split", "--in", "ci-history/runs.jsonl"], cwd=E + "/ci-diagnose/repo")
