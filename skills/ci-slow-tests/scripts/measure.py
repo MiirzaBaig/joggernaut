@@ -2372,13 +2372,17 @@ ASSERT_WORDS = {"failed", "failure", "fail"}
 ERROR_WORDS = {"error", "errored", "broken"}
 
 
+def outcome_attr(tc, key):
+    return (tc.get(key) or "").strip().lower()
+
+
 def case_outcome(tc):
     """passed, failed (an assertion failed, so the body ran), errored (only an error: a setup
     or collection failure, so it may not have run) or skipped. Elements decide before
     attributes, so <error> under status="failed" is an error."""
     kids = {local(c.tag) for c in tc}
-    status = (tc.get("status") or "").lower()
-    result = (tc.get("result") or "").lower()
+    status = outcome_attr(tc, "status")
+    result = outcome_attr(tc, "result")
     if kids & ASSERT_TAGS:
         return "failed"
     if kids & ERROR_TAGS:
@@ -2502,7 +2506,7 @@ def junit_results(path):
                         k = json.dumps([where, path_, efile, label])
                         errs[k] = errs.get(k, 0) + n
             marked = sum(1 for c in cases_in if ({local(g.tag) for g in c} & {"skipped"})
-                         or (c.get("status") or "").lower() in NOT_RUN or (c.get("result") or "").lower() in NOT_RUN)
+                         or outcome_attr(c, "status") in NOT_RUN or outcome_attr(c, "result") in NOT_RUN)
             if count(e, "skipped") + count(e, "disabled") > marked:
                 die("%s declares %d skipped but marks only %d cases skipped, so which ran can't be told;"
                     " the comparison is unverified" % (f, count(e, "skipped") + count(e, "disabled"), marked))
