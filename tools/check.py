@@ -53,6 +53,10 @@ def check_skills():
     rules = RULES_RE.search(open("snippets/AGENTS.md").read())
     if not rules:
         err("snippets/AGENTS.md has no rules block")
+    if not os.path.isfile("AGENTS.md"):
+        err("AGENTS.md: missing file")
+    elif rules and RULES_RE.findall(open("AGENTS.md").read()) != [rules.group(0)]:
+        err("AGENTS.md: expected one rules block matching snippets/AGENTS.md")
     for path in skills:
         d = os.path.basename(os.path.dirname(path))
         text = open(path).read()

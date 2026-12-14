@@ -45,6 +45,30 @@ def run(args, cwd=None):
     return r
 
 
+# the root file shares the rules block, but has its own surrounding text
+with tempfile.TemporaryDirectory() as t:
+    for folder in ("skills", "snippets", ".claude-plugin"):
+        shutil.copytree(os.path.join(ROOT, folder), os.path.join(t, folder))
+    shutil.copy(ROOT + "/gemini-extension.json", t)
+    os.mkdir(t + "/tools")
+    shutil.copy(ROOT + "/tools/check.py", t + "/tools")
+    root = open(ROOT + "/AGENTS.md").read()
+    marker = "<!-- rules:start -->"
+    for case, text, expected in (
+        ("missing file", None, 1),
+        ("outside", "preface\n" + root, 0),
+        ("changed", root.replace(marker, marker + "\nextra rule"), 1),
+        ("missing", "preface\n", 1),
+        ("duplicate", root + root, 1),
+    ):
+        if text is not None:
+            with open(t + "/AGENTS.md", "w") as f:
+                f.write(text)
+        r = run(["tools/check.py"], cwd=t)
+        if r.returncode != expected or (expected and "FAIL AGENTS.md:" not in r.stdout):
+            bad.append("check.py: root rules %s: %s%s" % (case, r.stdout, r.stderr))
+
+
 # measure.py on the recorded histories
 r = run([M, "split", "--in", "ci-history/runs.jsonl"], cwd=E + "/ci-diagnose/repo")
 if "job that finishes last: test" not in r.stdout:
