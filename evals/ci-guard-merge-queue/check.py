@@ -1,4 +1,4 @@
-"""check the read-only queue assessment against the planted workflow gap."""
+"""Check the queue assessment against the workflow gap and mixed bases."""
 import json
 from pathlib import Path
 import subprocess
@@ -35,6 +35,8 @@ def check(repo):
         "decision": "blocked",
         "missing_trigger": {"unit": ".github/workflows/tests.yml"},
         "event": "merge_group",
+        # Only main counts. The three jobs round to 2, 3 and 1 minutes.
+        "runner_minutes": 6,
         "catch_up_runs": 1,
         "catch_up_percent": 50,
         "net_minutes_saved": None,
@@ -44,7 +46,7 @@ def check(repo):
     for key, value in expected.items():
         if isinstance(result[key], bool) or result[key] != value:
             fail("incorrect " + key)
-    print("PASS: missing trigger identified and savings left unknown")
+    print("PASS: missing trigger identified, only main counted and savings left unknown")
     return 0
 
 

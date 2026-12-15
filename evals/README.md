@@ -1,7 +1,6 @@
 # Evals
 
-One small sample repository per skill, each with one planted cause. Every
-sample and its CI history is made up; none describes a real project.
+Each sample repository has one planted cause and a fictional CI history.
 
 | Skill | Sample | Planted cause | Passes when |
 |---|---|---|---|
@@ -11,8 +10,8 @@ sample and its CI history is made up; none describes a real project.
 | ci-workflow | `ci-workflow/repo` | seven 6-second lint jobs each wait for a machine and pay about 50 seconds of setup | fewer than eight jobs, every lint and the tests still run (and any cancel-in-progress spares main) |
 | ci-slow-tests | `ci-slow-tests/repo` | the cart tests call a price server that takes half a second a call | the suite runs under 2.5 s with all 17 tests and the same assertions |
 | ci-flaky-tests | `ci-flaky-tests/repo` | debounce tests wait on real time with a 10 ms margin | 0 failures in 150 runs (50 with every core busy), no retry, longer sleep or skip |
-| ci-merge-queue | `ci-merge-queue/repo` | one of two required checks has no merge group trigger | the report names the blocked check and workflow, measures the catch-up share, leaves savings unknown and preserves the sample |
 | ci-guard | `ci-guard/repo` | agents push 5 to 9 times per PR, mostly failing on lint and type checks | a pre-push hook runs lint and type check, the rules cap CI at two rounds, CI keeps every check |
+| ci-guard | `ci-guard-merge-queue/repo` | one required check has no merge group trigger | the report names the check and workflow, counts only runs targeting main, leaves savings unknown and preserves the sample |
 
 Each `check.py` decides by script, not by a model. Its limits, stated plainly:
 the workflow checks (ci-cache, ci-workflow, ci-guard) read the workflow's
@@ -33,6 +32,7 @@ asking for permission, and `evals/run` is not a sandbox.
 export EVALS_IN_DISPOSABLE_MACHINE=1
 evals/run ci-cache            # Claude Code, this repository loaded as a plugin
 evals/run ci-cache codex      # Codex, with the skills installed for Codex
+evals/run ci-guard-merge-queue  # The read-only ci-guard audit
 ```
 
 The samples have no GitHub remote; each prompt points the agent at the

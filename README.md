@@ -223,8 +223,7 @@ issue.
 | [ci-workflow](skills/ci-workflow/SKILL.md) | Short jobs each repeat setup; old runs keep going after a push | PR wait; runner-minutes per PR |
 | [ci-slow-tests](skills/ci-slow-tests/SKILL.md) | The test step is most of the wait | Suite time; slowest shard; how many tests ran |
 | [ci-flaky-tests](skills/ci-flaky-tests/SKILL.md) | A test passes on rerun | Failures in N runs before and after |
-| [ci-merge-queue](skills/ci-merge-queue/SKILL.md) | would a merge queue work here? read-only | required check coverage, catch-up share and queue runner minutes |
-| [ci-guard](skills/ci-guard/SKILL.md) | Agents push again and again to find lint errors, or keep updating branches | Pushes, failed rounds and catch-up runs per PR |
+| [ci-guard](skills/ci-guard/SKILL.md) | Agents push again and again to find lint errors, keep updating branches, or need a [merge queue audit](skills/ci-guard/references/merge-queue.md) | Pushes, failed rounds and catch-up runs per PR, required checks and queue minutes |
 
 Each skill carries the same `scripts/measure.py` (Python standard library plus
 `gh`), so a skill installed on its own still measures. If your agent's guard
@@ -289,8 +288,6 @@ files it writes. In Claude Code, declare both in the project and commit
 `claude plugin marketplace add usejog/joggernaut --scope project` then
 `claude plugin install jog@joggernaut -s project`.
 
-the install and sample runs below predate `ci-merge-queue`.
-
 **What we tested.** On a clean machine, Claude Code, Codex, OpenCode and
 Gemini CLI (from a local copy) each listed all seven skills. In Claude Code,
 each skill ran on a sample repository with a planted cause and passed its
@@ -300,7 +297,7 @@ goose we checked that the files install, not that the agent runs them. Other
 agents are untested.
 
 **Uninstall** with the route you used: `claude plugin uninstall jog@joggernaut`,
-`npx skills remove ci-diagnose ci-measure ci-cache ci-workflow ci-slow-tests ci-flaky-tests ci-guard ci-merge-queue -g -y -a codex`
+`npx skills remove ci-diagnose ci-measure ci-cache ci-workflow ci-slow-tests ci-flaky-tests ci-guard -g -y -a codex`
 (your agent's id in place of `codex`; drop `-g` for a project install),
 `gemini extensions uninstall joggernaut`, or `~/.joggernaut/install --uninstall`.
 `gh skill` has no uninstall yet: `gh skill list --agent goose --scope user`
