@@ -223,7 +223,7 @@ issue.
 | [ci-workflow](skills/ci-workflow/SKILL.md) | Short jobs each repeat setup; old runs keep going after a push | PR wait; runner-minutes per PR |
 | [ci-slow-tests](skills/ci-slow-tests/SKILL.md) | The test step is most of the wait | Suite time; slowest shard; how many tests ran |
 | [ci-flaky-tests](skills/ci-flaky-tests/SKILL.md) | A test passes on rerun | Failures in N runs before and after |
-| [ci-guard](skills/ci-guard/SKILL.md) | Agents push again and again to find lint errors, or keep updating branches | Pushes, failed rounds and catch-up runs per PR |
+| [ci-guard](skills/ci-guard/SKILL.md) | Agents push again and again to find lint errors, keep updating branches, or need a [merge queue audit](skills/ci-guard/references/merge-queue.md) | Pushes, failed rounds and catch-up runs per PR, required checks and queue minutes |
 
 Each skill carries the same `scripts/measure.py` (Python standard library plus
 `gh`), so a skill installed on its own still measures. If your agent's guard

@@ -1,6 +1,6 @@
 ---
 name: ci-guard
-description: Use when coding agents push again and again to find format, lint or type errors in CI, use many CI rounds per pull request, or keep bringing branches up to date with main, or when someone asks to catch those failures before a push. Keeps every CI check required.
+description: Use when coding agents push again and again to find format, lint or type errors in CI, use many CI rounds per pull request, or keep bringing branches up to date with main, or when someone asks to catch those failures before a push. Also use for a read-only audit of GitHub merge queue costs or missing required checks. Keeps every CI check required.
 license: MIT
 compatibility: Needs git, Python 3.9+ and the GitHub CLI (gh), authenticated, to measure GitHub Actions runs.
 metadata:
@@ -53,6 +53,9 @@ agent installed it, not the repository being measured. Measuring is described
 in `references/measuring.md`.
 
 ## Steps
+
+**For a merge queue question, follow only `references/merge-queue.md`
+and stop.** The audit leaves hooks, workflows and settings alone.
 
 1. **Measure the waste.** If there is no `.joggernaut/baseline.md`, or its
    commands didn't fetch with `--created` up to a time, record a baseline as
@@ -144,14 +147,11 @@ in `references/measuring.md`.
    unasked.
 6. **On the ask list, for a person:** the protection settings from the
    reasoning below (admins, bypass roles, the expected source of each
-   required check), and if branch protection requires
-   branches to be up to date and `measure.py split` shows many catch-up
-   runs, a merge queue tests each pull request on top of main before it
-   merges and removes the need for them. Every required workflow then needs
-   the `merge_group` trigger, or the queue waits for a check that never
-   reports. It is a settings change with costs of its own (each pull request
-   pays at least one queue run, more when a queue run fails or the queue
-   reorders), so it is the person's call. Never skip or hold CI
+   required check). Where branches must be current and `measure.py split`
+   shows many catch-up runs, a merge queue can test changes together on
+   top of the target branch. Use `references/merge-queue.md` to check
+   whether each required check runs on the group and what that costs.
+   The decision stays with a person. Never skip or hold CI
    on pull requests (drafts included) to save minutes: a job skipped by
    `if:` reports success.
 7. **Two pull requests**, measured apart: the hook with its measured time,

@@ -1,0 +1,10 @@
+name: lint
+on: [pull_request, merge_group]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m compileall -q .

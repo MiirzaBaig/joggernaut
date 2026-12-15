@@ -3686,6 +3686,19 @@ for case in sorted(glob.glob(E + "/ci-*/")):
             bad.append("%s: check.py crashed\n%s%s" % (name, r.stdout, r.stderr[-2000:]))
         else:
             print("ok   %-15s untouched sample fails: %s" % (name, first))
+        if name == "ci-guard-merge-queue":
+            # The untouched sample only tests a missing answer. Mixing in release
+            # changes the share of catch-up minutes from 3/6 to 9/12.
+            answer = {"decision": "blocked", "missing_trigger": {"unit": ".github/workflows/tests.yml"},
+                      "event": "merge_group", "runner_minutes": 6, "catch_up_runs": 1,
+                      "catch_up_percent": 50, "net_minutes_saved": None}
+            for change in ({}, {"runner_minutes": 12, "catch_up_runs": 2, "catch_up_percent": 75},
+                           {"missing_trigger": {}}, {"net_minutes_saved": 3}):
+                with open(os.path.join(work, "queue.json"), "w") as f:
+                    json.dump(dict(answer, **change), f)
+                r = run([case + "check.py", work])
+                if r.returncode != int(bool(change)) or not r.stdout.startswith("FAIL" if change else "PASS"):
+                    bad.append("queue assessment %r: %s%s" % (change, r.stdout, r.stderr))
     finally:
         shutil.rmtree(work)
 
