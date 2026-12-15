@@ -137,14 +137,18 @@ a race. Each of these can hide a failure or drop coverage without making the cod
    reproduction, no fix** (a rule this skill sets: a fix you can't
    reproduce, you can't show works): report what you tried and stop.
 
-   **measure the baseline before editing.** keep the exploratory rate out
-   of the estimate. on the unfixed revision, choose the size n of
-   a fresh batch before starting it. keep the command and conditions fixed.
-   finish all n runs, even if the first fails. record the revision, command,
-   conditions and number of failures x. run
-   `python3 scripts/measure.py flakebound --failures x --runs n` and save the
-   re-test count for step 5. if x is zero, report the batch and stop.
-   repeating batches until one fails would bias the estimate.
+   **Measure a fresh baseline before editing.** Use the exploratory runs
+   only to find the reproduction. On the unfixed revision, choose the size
+   n of a fresh batch before starting. Keep the command and conditions
+   fixed. Finish all n runs, even if the first fails. Record the revision,
+   command and conditions. Count the runs with the reproduced failure
+   as x, at most once per run. Report other failures separately. If
+   setup or an unrelated failure kept the test from running, report
+   an incomplete batch and stop. Apply the same rule after the fix.
+   If x is zero, report the batch and stop. Repeating batches until one
+   fails would bias the estimate. Otherwise run
+   `python3 scripts/measure.py flakebound --failures x --runs n` and save
+   the re-test count for step 5.
 3. **Find the cause.** Check each of these; the reproduction, not this
    list, says which it is:
    - **waiting on real time**: a sleep, a timer or a deadline that a slow
@@ -164,20 +168,21 @@ a race. Each of these can hide a failure or drop coverage without making the cod
    same fixed sleep, the same shared file or port) and fix every test it
    affects in the same change: they can fail the same way, and a strained
    run may find the one you left.
-5. **repeat the reproduction after the fix.** use the command, conditions
-   and re-test count saved in step 2. report the failures and runs for both
-   batches. keep the before and after counts separate.
+5. **Repeat the reproduction after the fix.** Use the command, conditions
+   and re-test count saved in step 2. Report the failures and runs for
+   each batch separately. If you cannot finish the planned runs, report
+   how many you ran and leave the result inconclusive.
 
    `flakebound` uses the lower end p of an exact 95% binomial interval
-   (clopper-pearson), rounded down. if the failure rate is still at least p
+   (Clopper-Pearson), rounded down. If the failure rate is still at least p
    and runs are independent, the re-test has at least a 95% chance of
-   catching a failure. rounding 3/p up also suffices because the chance of
+   catching a failure. Rounding 3/p up also suffices because the chance of
    all passes is at most (1-p)^(3/p), below e^-3.
 
-   green runs bound how often the test can still fail. where possible,
+   Green runs bound how often the test can still fail. Where possible,
    add a deterministic test that exposes the race on the old revision.
-   keep a deadline when replacing a sleep with an event wait so a lost
-   event fails promptly. run the whole file or suite once as well.
+   Keep a deadline when replacing a sleep with an event wait so a lost
+   event fails promptly. Run the whole file or suite once as well.
 6. **One cause per pull request**, with every test that shares it. A
    different cause, even in the same file, gets its own. After merge, measure as `references/measuring.md` says: failures
    in N runs before and after, and on CI the test's failures (from its
