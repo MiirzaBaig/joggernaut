@@ -45,6 +45,59 @@ def run(args, cwd=None):
     return r
 
 
+# Exercise check_skills on each edit and run the whole checker, including the leak scan, once.
+def check_rule_fixtures():
+    def expect(case, path):
+        check.errors.clear()
+        check.check_skills()
+        if [e.split(":", 1)[0] for e in check.errors] != ([path] if path else []):
+            bad.append("check.py: %s: %r" % (case, check.errors))
+
+    root = open(ROOT + "/AGENTS.md").read()
+    marker = "<!-- rules:start -->"
+    expect("missing root file", "AGENTS.md")
+    for case, text, path in (
+        ("outside", "preface\n" + root, None),
+        ("changed", root.replace(marker, marker + "\nextra rule"), "AGENTS.md"),
+        ("missing", "preface\n", "AGENTS.md"),
+        ("duplicate", root + root, "AGENTS.md"),
+        ("extra marker", root + marker, "AGENTS.md"),
+    ):
+        with open("AGENTS.md", "w") as f:
+            f.write(text)
+        expect("root rules " + case, path)
+
+    shutil.copy(ROOT + "/AGENTS.md", ".")
+    skill = "skills/ci-cache/SKILL.md"
+    with open(skill, "a") as f:
+        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
+    expect("duplicate skill rules", skill)
+    shutil.copy(ROOT + "/" + skill, skill)
+
+    # Keep the guard copy in sync so only the duplicate in the source can fail this check.
+    with open("snippets/AGENTS.md", "a") as f:
+        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
+    shutil.copy("snippets/AGENTS.md", "skills/ci-guard/references/agents-snippet.md")
+    r = run(["tools/check.py"])
+    if r.returncode != 1 or "FAIL snippets/AGENTS.md:" not in r.stdout:
+        bad.append("check.py: duplicate source rules: " + r.stdout + r.stderr)
+
+
+with tempfile.TemporaryDirectory() as t:
+    for folder in ("skills", "snippets", ".claude-plugin"):
+        shutil.copytree(os.path.join(ROOT, folder), os.path.join(t, folder))
+    shutil.copy(ROOT + "/gemini-extension.json", t)
+    os.mkdir(t + "/tools")
+    shutil.copy(ROOT + "/tools/check.py", t + "/tools")
+    here = os.getcwd()
+    try:
+        import check  # changes to the repository root
+        os.chdir(t)
+        check_rule_fixtures()
+    finally:
+        os.chdir(here)
+
+
 # measure.py on the recorded histories
 r = run([M, "split", "--in", "ci-history/runs.jsonl"], cwd=E + "/ci-diagnose/repo")
 if "job that finishes last: test" not in r.stdout:
