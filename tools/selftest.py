@@ -232,6 +232,21 @@ with tempfile.TemporaryDirectory() as t:
     r = run([M, "tests", "--before", t + "/before", "--after", t + "/after"])
     if r.returncode == 0:
         bad.append("tests: a GoogleTest case that did not run read as kept")
+# whitespace around an outcome must not turn a skip or failure into a pass
+import json
+with tempfile.TemporaryDirectory() as t:
+    report = '<testsuite %s><testcase name="total" %s/></testsuite>'
+    with open(t + "/before.xml", "w") as f:
+        f.write(report % ("", ""))
+    for attr in ("status", "result"):
+        for value, count, key in ((" failed ", "", "new_failures"),
+                                  (" skipped ", "", "newly_skipped"),
+                                  (" skipped ", 'skipped="1"', "newly_skipped")):
+            with open(t + "/after.xml", "w") as f:
+                f.write(report % (count, '%s="%s"' % (attr, value)))
+            r = run([M, "tests", "--before", t + "/before.xml", "--after", t + "/after.xml", "--json"])
+            if r.returncode != 1 or not json.loads(r.stdout)[key]:
+                bad.append("tests: %s=%r %s missed %s" % (attr, value, count, key))
 # A job that moved from a slow runner to a fast one is not a speedup.
 with tempfile.TemporaryDirectory() as t:
     rows = [json.loads(l) for l in open(E + "/ci-measure/repo/ci-history/before.jsonl") if l.strip()]
@@ -267,7 +282,6 @@ r = run([M, "compare", "--before", "ci-history/before.jsonl", "--after", "ci-his
         cwd=E + "/ci-measure/repo")
 if "verdict: median faster" not in r.stdout:
     bad.append("compare: expected faster\n" + r.stdout + r.stderr)
-import json
 same = tempfile.mktemp(suffix=".jsonl")
 with open(E + "/ci-measure/repo/ci-history/before.jsonl") as f, open(same, "w") as g:
     for line in f:
@@ -767,6 +781,15 @@ def two_reports(before, after):
         os.makedirs(os.path.join(d, side))
         open(os.path.join(d, side, "r.xml"), "w").write(body)
     return run([M, "tests", "--before", d + "/b", "--after", d + "/c"])
+
+
+# The failure explains the outcome of a, so the report never identifies the skipped case.
+for attr in ("status", "result"):
+    report = '<testsuite %s><testcase name="a" %s><failure/></testcase><testcase name="b"/></testsuite>'
+    r = two_reports(report % ("", ""), report % ('skipped="1"', '%s=" skipped "' % attr))
+    if r.returncode != 2 or "marks only 0 cases skipped" not in r.stderr:
+        bad.append("tests: a failed case also explained a declared skip via %s" % attr)
+
 r = two_reports('<testsuite name="s"><testcase classname="k" name="x"/></testsuite>',
                 '<testsuite name="s"><testcase classname="k" name="x" status="failed"/></testsuite>')
 if r.returncode == 0:
