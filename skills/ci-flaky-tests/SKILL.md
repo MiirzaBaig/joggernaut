@@ -138,6 +138,19 @@ a race. Each of these can hide a failure or drop coverage without making the cod
    fails the way CI did. Record the command and the failure rate. **No
    reproduction, no fix** (a rule this skill sets: a fix you can't
    reproduce, you can't show works): report what you tried and stop.
+
+   **Measure a fresh baseline before editing.** Use the exploratory runs
+   only to find the reproduction. On the unfixed revision, choose the size
+   n of a fresh batch before starting. Keep the command and conditions
+   fixed. Finish all n runs, even if the first fails. Record the revision,
+   command and conditions. Count the runs with the reproduced failure
+   as x, at most once per run. Report other failures separately. If
+   setup or an unrelated failure kept the test from running, report
+   an incomplete batch and stop. Apply the same rule after the fix.
+   If x is zero, report the batch and stop. Repeating batches until one
+   fails would bias the estimate. Otherwise run
+   `python3 scripts/measure.py flakebound --failures x --runs n` and save
+   the re-test count for step 5.
 3. **Find the cause.** Check each of these; the reproduction, not this
    list, says which it is:
    - **waiting on real time**: a sleep, a timer or a deadline that a slow
@@ -157,24 +170,21 @@ a race. Each of these can hide a failure or drop coverage without making the cod
    same fixed sleep, the same shared file or port) and fix every test it
    affects in the same change: they can fail the same way, and a strained
    run may find the one you left.
-5. **Prove it with the same repetition.** Run the reproduction again,
-   unchanged, with enough runs that an unchanged flake would have failed at
-   least once with 95% probability, for independent runs, if its true rate is at least the low end below. `flakebound` (below) gives the exact count; 3/p is a quick, conservative stand-in, since an unchanged
-   flake failing at rate p then passes them all with chance (1-p)^(3/p),
-   under e^-3, about 5%. That assumes independent runs and a known p, and
-   p is only estimated, so take it low: fix the size n of one estimation
-   batch before running it (earlier exploratory runs only find the
-   reproduction), count its x failures whatever they turn out to be, and run
-   `python3 scripts/measure.py flakebound --failures x --runs n`. It gives,
-   from the exact (Clopper-Pearson) binomial interval, computed conservatively, the low end of a 95% interval for the rate
-   and the re-test runs that would catch a flake still failing at that rate
-   with 95% probability. With no failures there is no low end, so no number
-   of green runs can show a fix: reproduce it first. Report the failures,
-   the number of runs and the command. Green runs bound how often it can still fail; they don't prove
-   it never will, and a deterministic test of the race, where you can
-   write one, shows more. When a sleep becomes a wait on the event, keep an upper bound so
-   a lost event still fails promptly. Run the
-   whole file or suite once so nothing else broke.
+5. **Repeat the reproduction after the fix.** Use the command, conditions
+   and re-test count saved in step 2. Report the failures and runs for
+   each batch separately. If you cannot finish the planned runs, report
+   how many you ran and leave the result inconclusive.
+
+   `flakebound` uses the lower end p of an exact 95% binomial interval
+   (Clopper-Pearson), rounded down. If the failure rate is still at least p
+   and runs are independent, the re-test has at least a 95% chance of
+   catching a failure. Rounding 3/p up also suffices because the chance of
+   all passes is at most (1-p)^(3/p), below e^-3.
+
+   Green runs bound how often the test can still fail. Where possible,
+   add a deterministic test that exposes the race on the old revision.
+   Keep a deadline when replacing a sleep with an event wait so a lost
+   event fails promptly. Run the whole file or suite once as well.
 6. **One cause per pull request**, with every test that shares it. A
    different cause, even in the same file, gets its own. After merge, measure as `references/measuring.md` says: failures
    in N runs before and after, and on CI the test's failures (from its
