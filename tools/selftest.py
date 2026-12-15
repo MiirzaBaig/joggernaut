@@ -780,6 +780,15 @@ def two_reports(before, after):
         os.makedirs(os.path.join(d, side))
         open(os.path.join(d, side, "r.xml"), "w").write(body)
     return run([M, "tests", "--before", d + "/b", "--after", d + "/c"])
+
+
+# The failure explains the outcome of a, so the report never identifies the skipped case.
+for attr in ("status", "result"):
+    report = '<testsuite %s><testcase name="a" %s><failure/></testcase><testcase name="b"/></testsuite>'
+    r = two_reports(report % ("", ""), report % ('skipped="1"', '%s=" skipped "' % attr))
+    if r.returncode != 2 or "marks only 0 cases skipped" not in r.stderr:
+        bad.append("tests: a failed case also explained a declared skip via %s" % attr)
+
 r = two_reports('<testsuite name="s"><testcase classname="k" name="x"/></testsuite>',
                 '<testsuite name="s"><testcase classname="k" name="x" status="failed"/></testsuite>')
 if r.returncode == 0:

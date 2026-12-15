@@ -2372,17 +2372,13 @@ ASSERT_WORDS = {"failed", "failure", "fail"}
 ERROR_WORDS = {"error", "errored", "broken"}
 
 
-def outcome_attr(tc, key):
-    return (tc.get(key) or "").strip().lower()
-
-
 def case_outcome(tc):
     """passed, failed (an assertion failed, so the body ran), errored (only an error: a setup
     or collection failure, so it may not have run) or skipped. Elements decide before
     attributes, so <error> under status="failed" is an error."""
     kids = {local(c.tag) for c in tc}
-    status = outcome_attr(tc, "status")
-    result = outcome_attr(tc, "result")
+    status = (tc.get("status") or "").strip().lower()
+    result = (tc.get("result") or "").strip().lower()
     if kids & ASSERT_TAGS:
         return "failed"
     if kids & ERROR_TAGS:
@@ -2496,17 +2492,19 @@ def junit_results(path):
             inner = list(e.iter())
             cases_in = [c for c in inner if local(c.tag) == "testcase"]
             holders = cases_in + [s for s in inner if local(s.tag) in ("testsuite", "testsuites")]
+            # A case explains one outcome. A skip attribute cannot also explain a
+            # declared skip when a failure or error element took precedence.
+            outcomes = [case_outcome(c) for c in cases_in]
             for kind, attr in (("error", "errors"), ("failure", "failures")):
                 declared = count(e, attr)
-                explained = (sum(1 for c in cases_in if case_outcome(c) == {"error": "errored", "failure": "failed"}[kind])
+                explained = (outcomes.count({"error": "errored", "failure": "failed"}[kind])
                              + sum(1 for h in holders if local(h.tag) != "testcase" for c in h if local(c.tag) == kind))
                 for label, n in (("(declared %s)" % attr, declared),
                                  ("(declared %s no case explains)" % attr, max(0, declared - explained))):
                     if n:
                         k = json.dumps([where, path_, efile, label])
                         errs[k] = errs.get(k, 0) + n
-            marked = sum(1 for c in cases_in if ({local(g.tag) for g in c} & {"skipped"})
-                         or outcome_attr(c, "status") in NOT_RUN or outcome_attr(c, "result") in NOT_RUN)
+            marked = outcomes.count("skipped")
             if count(e, "skipped") + count(e, "disabled") > marked:
                 die("%s declares %d skipped but marks only %d cases skipped, so which ran can't be told;"
                     " the comparison is unverified" % (f, count(e, "skipped") + count(e, "disabled"), marked))
