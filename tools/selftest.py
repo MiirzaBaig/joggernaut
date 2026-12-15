@@ -514,7 +514,8 @@ elif "/pulls?" in path:
     print(json.dumps(json.loads(os.environ.get("FAKE_PULLS") or "{}").get(head, [])))
 elif "/jobs" in path:
     rid = int(re.search(r"/runs/(\d+)/jobs", path).group(1))
-    print(json.dumps([{"jobs": [r for r in runs if r["id"] == rid][0]["jobs"]}]))
+    jobs = [r for r in runs if r["id"] == rid][0]["jobs"]
+    print(json.dumps([{"total_count": len(jobs), "jobs": jobs}]))
 else:
     keep = [r for r in runs if "status=completed" not in path or r["status"] == "completed"]
     m = re.search(r"[?&]created=([^&]+)", path)
@@ -1302,17 +1303,19 @@ with tempfile.TemporaryDirectory() as t:
     listed = [{"id": 11, "status": "completed", "conclusion": "success", "event": "push", "created_at": _at(0)},
               {"id": 12, "status": "completed", "conclusion": "failure", "event": "push", "created_at": _at(10)},
               {"id": 13, "status": "completed", "conclusion": "success", "event": "push", "created_at": _at(20)}]
-    jobs = json.dumps([{"jobs": [_job("test", 0, 1, 60)]}])
+    jobs = json.dumps([{"total_count": 1, "jobs": [_job("test", 0, 1, 60)]}])
 
     outs = itertools.count()
 
-    def fetch_with(created, calls=None, failing="/runs/12/jobs"):
+    def fetch_with(created, calls=None, failing="/runs/12/jobs", reply=E502, previous=None):
         script = [("rate_limit", ['{"resources": {"core": {"remaining": 5000, "reset": 0}}}']),
-                  (failing, [E502]), ("/jobs", [jobs]),
+                  (failing, [reply]), ("/jobs", [jobs]),
                   ("/runs?", [json.dumps({"total_count": 3, "workflow_runs": listed}),
                               json.dumps({"total_count": 3, "workflow_runs": []})])]
         a = types.SimpleNamespace(repo="o/r", workflow="ci.yml", event="push", branch=None, limit=10,
                                   created=created, out=t + "/runs-%d.jsonl" % next(outs))
+        if previous is not None:
+            open(a.out, "w").write(previous)
         cwd = os.getcwd()
         os.chdir(t)
         try:
@@ -1337,6 +1340,27 @@ with tempfile.TemporaryDirectory() as t:
     path, (_, so, err, ex) = fetch_with("<=" + _at(100), failing="/jobs")
     if ex is None or os.path.exists(path) or "more than one run in 20" not in err:
         bad.append("fetch: a baseline with most runs unreadable was written\n" + so + err)
+
+    # An HTTP success can still leave a job out. Two pages repeating the same job
+    # don't account for two jobs, and a bad second run must not replace the old file.
+    window = _at(-100) + ".." + _at(100)
+    first = dict(_job("build", 10, 11, 30), id=101, run_id=12)
+    last = dict(_job("test", 30, 31, 60, conclusion="failure"), id=102, run_id=12)
+    page = {"total_count": 2, "jobs": [first]}
+    for pages, reason in (([page], "1 of 2 jobs"), ([page, page], "1 of 2 jobs"),
+                          ([{"jobs": [first]}], "total_count"),
+                          ([page, {"total_count": 1, "jobs": [last]}], "total_count"),
+                          ([dict(page, jobs=[first, dict(last, run_id=13)])], "another run"),
+                          ([page, dict(page, jobs=[dict(first, conclusion="failure"), last])], "job 101")):
+        path, (_, so, err, ex) = fetch_with(window, reply=json.dumps(pages), previous="previous history\n")
+        if (ex is None or ex.code != 2 or "run 12" not in err or reason not in err
+                or not os.path.exists(path) or open(path).read() != "previous history\n"):
+            bad.append("fetch: inconsistent jobs for run 12 (%s) should leave the file alone\n%s%s" % (reason, so, err))
+    for pages, ids in (([page, dict(page, jobs=[first, last])], [101, 102]), ([{"total_count": 0, "jobs": []}], [])):
+        path, (_, so, err, ex) = fetch_with(window, reply=json.dumps(pages))
+        saved = {r["id"]: [j["id"] for j in r["jobs"]] for r in map(json.loads, open(path))} if os.path.exists(path) else {}
+        if ex is not None or set(saved) != {11, 12, 13} or saved.get(12) != ids:
+            bad.append("fetch: expected jobs %r exactly once in run 12\n%s%s" % (ids, so, err))
 mm.sleep = mm.time.sleep
 
 

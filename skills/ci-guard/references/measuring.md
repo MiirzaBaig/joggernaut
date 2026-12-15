@@ -74,6 +74,9 @@ later. A window read whole (`START..END`, the after side below) stops at
 the first such run and isn't written, since the run left out could be a
 failure the comparison must count: fetch it again.
 A rate limit stops `fetch` at once, with the time it resets.
+Even on a successful read, the distinct job ids must account for every
+page's `total_count`. If the count is missing or doesn't match, or two
+copies of a job disagree, `fetch` stops without replacing the old file.
 
 Write `.joggernaut/baseline.md`: workflow, job and runner label measured, run
 count, median and the slowest runs as `split` printed them (and the group

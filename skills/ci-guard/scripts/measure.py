@@ -626,6 +626,25 @@ def pr_bases(a, r):
     return sorted({(p.get("base") or {}).get("ref") for p in prs}), sorted(p["number"] for p in open_then)
 
 
+def fetched_jobs(rid, pages):
+    """Count distinct jobs, not rows: overlapping pages can hide a missing job."""
+    if not pages or any(not isinstance(p, dict) or not isinstance(p.get("jobs"), list)
+                        or type(p.get("total_count")) is not int for p in pages):
+        die("run %d: expected jobs and total_count on every jobs page; fetch again" % rid)
+    jobs, total = {}, pages[0]["total_count"]
+    for page in pages:
+        if page["total_count"] != total:
+            die("run %d: total_count changed between jobs pages; fetch again" % rid)
+        for j in page["jobs"]:
+            if not isinstance(j, dict) or type(j.get("id")) is not int or j.get("run_id", rid) != rid:
+                die("run %d: a job has no id or belongs to another run; fetch again" % rid)
+            if jobs.setdefault(j["id"], j) != j:
+                die("run %d: job %d differs between pages; fetch again" % (rid, j["id"]))
+    if len(jobs) != total:
+        die("run %d: GitHub listed %d of %d jobs; not writing an incomplete history" % (rid, len(jobs), total))
+    return list(jobs.values())
+
+
 def write_runs(a, runs, out, may_leave_out):
     """Write each run with its jobs. A run whose jobs (or pull requests) still can't be read
     after every try is left out, never written with no jobs; returns those, one line each.
@@ -639,6 +658,7 @@ def write_runs(a, runs, out, may_leave_out):
         try:
             pages = gh_get("%s/runs/%d/jobs?filter=all&per_page=100" % ("repos/%s/actions" % a.repo, r["id"]),
                            paginate=True, keep_going=True)
+            jobs = fetched_jobs(r["id"], pages)
             read = "pull requests"
             bases, found = pr_bases(a, r)
         except Unread as e:
@@ -651,7 +671,6 @@ def write_runs(a, runs, out, may_leave_out):
                     " have all finished, so fetching it again reads the same ones" if not may_leave_out
                     else "more than one run in 20 couldn't be read; fetch again later"))
             continue
-        jobs = [j for p in pages for j in p.get("jobs", [])]
         rec = record(r, jobs, bases, found)
         # How the run was read: the --created window (null without one), so compare can tell a
         # side read while slow runs were still going from a closed window.
