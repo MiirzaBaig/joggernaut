@@ -3733,6 +3733,31 @@ with tempfile.TemporaryDirectory() as t:
     if "error" not in v4 or "ran no test" not in r4.stderr:
         bad.append("compare #32: --tests read a report of skipped tests alone: %r %s" % (v4, r4.stderr[-200:]))
 
+# The test job always takes 20 seconds. A conditional step in build moves its end, not its own duration.
+def _after_build(first, with_docs):
+    rows = []
+    for i in range(5):
+        took = 100 if i < with_docs else 10
+        row = _cr(first + i, [_J("build", 0, took), _J("test", took, 20)])
+        row["jobs"][0]["steps"] = [{"name": "compile", "conclusion": "success"},
+                                   {"name": "docs", "conclusion": "success" if i < with_docs else "skipped"}]
+        row["jobs"][1]["steps"] = [{"name": "unit", "conclusion": "success"}]
+        rows.append(row)
+    return rows
+
+
+with tempfile.TemporaryDirectory() as t:
+    for with_docs, sets in ((0, 1), (1, 2)):
+        before, after = _after_build(100, 5), _after_build(200, with_docs)
+        end, _ = _cmp(t, before, after, "--job", "test", "--end")
+        own, _ = _cmp(t, before, after, "--job", "test")
+        if (end.get("verdict_code") != "end_descriptive" or not end.get("reading_code", "").endswith("_work_differs")
+                or end.get("work_sets", {}).get("steps") != [1, sets] or "inside job test" in end.get("reading", "")):
+            bad.append("compare --end: missed a change in build's steps or attributed it to test: %r %r"
+                       % (end.get("work_sets"), end.get("reading") or end.get("error")))
+        if own.get("verdict_code") != "no_change_yet" or own.get("work_sets", {}).get("steps") != [1, 1]:
+            bad.append("compare --job: build's steps changed the comparison of test's own duration: %r" % own)
+
 # compare, #46 review: with --ran, a run whose --ran job the queue cancelled (it asked for a
 # runner and never got one) is still read by the runner checks, as main read it: a test leg
 # that failed on another runner in a green run refuses.

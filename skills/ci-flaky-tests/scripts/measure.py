@@ -2208,7 +2208,9 @@ def cmd_compare(a):
     # skips it on some runs; with --cache, a cache state's skips are alike), and with --tests
     # the tests each timed run ran. Timed runs that did different work, within a side or across
     # the two, move a median with the mix, so the verdict says so.
-    timed_jobs = lambda r, j: [j] if j is not None else [x for x in latest_jobs(r) if executed(x)]
+    # As for job sets, --end is on the run's clock: a step in another job can move this end.
+    own_only = a.job and not a.end
+    timed_jobs = lambda r, j: [j] if own_only else [x for x in latest_jobs(r) if executed(x)]
     steps_of = lambda r, j: tuple(sorted((x.get("name") or "", tuple(
         s_.get("name") or "" for s_ in x.get("steps") or [] if s_.get("conclusion") not in (None, "skipped")))
         for x in timed_jobs(r, j)))
@@ -2235,7 +2237,7 @@ def cmd_compare(a):
     within = [k for k, (b, a_) in sets.items() if len(b) > 1 or len(a_) > 1]
     across = [k for k, (b, a_) in sets.items()
               if k not in within and len(b | a_) > 1 and not (k == "steps" and graph_changed)]
-    where = "job %s" % a.job if a.job else "their jobs"
+    where = "job %s" % a.job if own_only else "their jobs"
     if (within or across) and res["verdict_code"] not in ("not_enough_runs", "not_valid"):
         res["verdict_code"] += "_work_differs"
         if within:

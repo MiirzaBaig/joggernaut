@@ -210,8 +210,9 @@ it faster. `--job NAME --end` times that
 job from the run's start to its end, on the run's clock (its queue and the
 jobs before it count), not the job's own duration, so the same job-set rule
 applies to it over every job the runs ran (a job queued beside it can hold
-its runner), and every job's runner must match on both sides. Its reading is
-descriptive only (`end_descriptive`; the reading itself is in `--json` as
+its runner), and every job's runner must match on both sides. `--end` checks
+the steps of all those jobs; `--job` alone checks only the named job's steps.
+The end reading is descriptive only (`end_descriptive`; `--json` gives it as
 `reading`): a job's end moves with which runs reached it, their queue
 order and their runners, more than any check can pin down. The reading
 gives the job's own duration in the same runs (`own_duration_median_before`
