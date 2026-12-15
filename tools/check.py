@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 ALLOWED_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-RULES_RE = re.compile(r"<!-- rules:start -->.*?<!-- rules:end -->", re.S)
+RULES_MARKER = re.compile(r"<!-- rules:(start|end) -->")
 errors = []
 
 
@@ -45,18 +45,25 @@ def frontmatter(text):
     return fields, text[end + 5:]
 
 
+def rules_block(path, text):
+    markers = list(RULES_MARKER.finditer(text))
+    if [m.group(1) for m in markers] != ["start", "end"]:
+        err("%s: expected exactly one rules block" % path)
+        return None
+    return text[markers[0].start():markers[1].end()]
+
+
 def check_skills():
     skills = sorted(glob.glob("skills/*/SKILL.md"))
     if not skills:
         err("no skills found")
     measure = open("skills/ci-measure/scripts/measure.py").read()
-    rules = RULES_RE.search(open("snippets/AGENTS.md").read())
-    if not rules:
-        err("snippets/AGENTS.md has no rules block")
+    rules = rules_block("snippets/AGENTS.md", open("snippets/AGENTS.md").read())
 
     def check_rules(path, text):
-        if not rules or RULES_RE.findall(text) != [rules.group(0)]:
-            err("%s: expected one rules block matching snippets/AGENTS.md" % path)
+        block = rules_block(path, text)
+        if rules is not None and block is not None and block != rules:
+            err("%s: rules block differs from snippets/AGENTS.md" % path)
 
     if not os.path.isfile("AGENTS.md"):
         err("AGENTS.md: missing file")

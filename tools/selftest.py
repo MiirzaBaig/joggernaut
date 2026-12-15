@@ -45,37 +45,57 @@ def run(args, cwd=None):
     return r
 
 
-# the root file shares the rules block, but has its own surrounding text
+# Exercise check_skills on each edit and run the whole checker, including the leak scan, once.
+def check_rule_fixtures():
+    def expect(case, path):
+        check.errors.clear()
+        check.check_skills()
+        if [e.split(":", 1)[0] for e in check.errors] != ([path] if path else []):
+            bad.append("check.py: %s: %r" % (case, check.errors))
+
+    root = open(ROOT + "/AGENTS.md").read()
+    marker = "<!-- rules:start -->"
+    expect("missing root file", "AGENTS.md")
+    for case, text, path in (
+        ("outside", "preface\n" + root, None),
+        ("changed", root.replace(marker, marker + "\nextra rule"), "AGENTS.md"),
+        ("missing", "preface\n", "AGENTS.md"),
+        ("duplicate", root + root, "AGENTS.md"),
+        ("extra marker", root + marker, "AGENTS.md"),
+    ):
+        with open("AGENTS.md", "w") as f:
+            f.write(text)
+        expect("root rules " + case, path)
+
+    shutil.copy(ROOT + "/AGENTS.md", ".")
+    skill = "skills/ci-cache/SKILL.md"
+    with open(skill, "a") as f:
+        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
+    expect("duplicate skill rules", skill)
+    shutil.copy(ROOT + "/" + skill, skill)
+
+    # Keep the guard copy in sync so only the duplicate in the source can fail this check.
+    with open("snippets/AGENTS.md", "a") as f:
+        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
+    shutil.copy("snippets/AGENTS.md", "skills/ci-guard/references/agents-snippet.md")
+    r = run(["tools/check.py"])
+    if r.returncode != 1 or "FAIL snippets/AGENTS.md:" not in r.stdout:
+        bad.append("check.py: duplicate source rules: " + r.stdout + r.stderr)
+
+
 with tempfile.TemporaryDirectory() as t:
     for folder in ("skills", "snippets", ".claude-plugin"):
         shutil.copytree(os.path.join(ROOT, folder), os.path.join(t, folder))
     shutil.copy(ROOT + "/gemini-extension.json", t)
     os.mkdir(t + "/tools")
     shutil.copy(ROOT + "/tools/check.py", t + "/tools")
-    root = open(ROOT + "/AGENTS.md").read()
-    marker = "<!-- rules:start -->"
-    for case, text, expected in (
-        ("missing file", None, 1),
-        ("outside", "preface\n" + root, 0),
-        ("changed", root.replace(marker, marker + "\nextra rule"), 1),
-        ("missing", "preface\n", 1),
-        ("duplicate", root + root, 1),
-    ):
-        if text is not None:
-            with open(t + "/AGENTS.md", "w") as f:
-                f.write(text)
-        r = run(["tools/check.py"], cwd=t)
-        if r.returncode != expected or (expected and "FAIL AGENTS.md:" not in r.stdout):
-            bad.append("check.py: root rules %s: %s%s" % (case, r.stdout, r.stderr))
-
-    # a matching first block must not hide a conflicting second one
-    shutil.copy(ROOT + "/AGENTS.md", t)
-    skill = "skills/ci-cache/SKILL.md"
-    with open(os.path.join(t, skill), "a") as f:
-        f.write("\n<!-- rules:start -->\none run is enough\n<!-- rules:end -->\n")
-    r = run(["tools/check.py"], cwd=t)
-    if r.returncode != 1 or "FAIL %s:" % skill not in r.stdout:
-        bad.append("check.py: duplicate skill rules: " + r.stdout + r.stderr)
+    here = os.getcwd()
+    try:
+        import check  # changes to the repository root
+        os.chdir(t)
+        check_rule_fixtures()
+    finally:
+        os.chdir(here)
 
 
 # measure.py on the recorded histories
