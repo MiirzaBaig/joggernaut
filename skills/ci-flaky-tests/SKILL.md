@@ -92,7 +92,9 @@ a race. Each of these can hide a failure or drop coverage without making the cod
    its own (`linux/api/`, `linux/web/`): the folders are part of a test's name,
    the report's file name isn't. Folders named by a number or
    `attempt-N` don't become part of a test's name; `--short` (the leg and
-   the test's name, to match a `failed.txt` that gives names alone) refuses names it can't tell apart. A test that
+   the test's name, to match a `failed.txt` that gives names alone) refuses names it can't tell apart.
+   Even with full names, `flaky` stops if two tests in one workflow print
+   alike, such as a report group and a suite with the same name. A test that
    passed only on a retry inside the job (Surefire's `flakyFailure`) counts
    as failing there. An XML file that isn't JUnit (coverage) is named and
    skipped; an empty folder is no evidence.

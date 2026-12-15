@@ -777,6 +777,31 @@ r = two_reports('<testsuites><testsuite name="orders"><testsuite name="s"><testc
                 '</testsuite></testsuite></testsuites>')
 if r.returncode == 0:
     bad.append("tests: a test under a renamed outer suite passed for the old one\n" + r.stdout)
+
+# A merged report can hold the same suite, class and case under two different projects.
+def grouped_case(group, outcome="", report_error=""):
+    return ('<testsuites %s>%s<testsuite name="unit"><testcase classname="Cart" name="total">%s</testcase>'
+            '</testsuite></testsuites>' % (group, report_error, outcome))
+
+
+api, web = 'name="api"', 'name="web"'
+file_only, named = 'file="a.xml"', 'file="a.xml" name="testsuites"'
+for before, after, code, detail in (
+        (grouped_case(api) + grouped_case(web), grouped_case(web) * 2, 1, "stopped running: r::api/unit::Cart::total"),
+        (grouped_case(api, "<failure/>") + grouped_case(web), grouped_case(api) + grouped_case(web, "<failure/>"),
+         1, "new failure: r::web/unit::Cart::total"),
+        (grouped_case('file="a.xml"'), grouped_case('file="b.xml"'), 1, "stopped running:"),
+        (grouped_case(file_only), grouped_case(named), 1, "stopped running: r::testsuites [a.xml]/unit::Cart::total"),
+        (grouped_case(file_only, "<flakyFailure/>") + grouped_case(named),
+         grouped_case(file_only) + grouped_case(named, "<flakyFailure/>"), 1, "passed only on a retry"),
+        (grouped_case(file_only, report_error="<error/>") + grouped_case(named),
+         grouped_case(file_only) + grouped_case(named, report_error="<error/>"), 1, "new suite error:"),
+        (grouped_case(api), "<testsuites>%s</testsuites>" % grouped_case(api), 0, "tests kept"),
+        (grouped_case(api) + grouped_case(web), grouped_case(web) + grouped_case(api), 0, "tests kept")):
+    r = two_reports("<testsuites>%s</testsuites>" % before, "<testsuites>%s</testsuites>" % after)
+    if r.returncode != code or detail not in r.stdout:
+        bad.append("tests: expected %s for cases under report groups\n%s%s" % (detail, r.stdout, r.stderr))
+
 r = two_reports('<testsuite name="s"><testcase classname="k" name="x"><skipped/></testcase></testsuite>',
                 '<testsuite name="s"><testcase classname="k" name="x"><skipped/></testcase></testsuite>')
 if r.returncode == 0 or "tests kept" in r.stdout:
@@ -2503,6 +2528,22 @@ got, r = _flaky_rows(rows, reps)
 t_ = (got or {"tests": [{}]})["tests"][0]
 if t_.get("recurring") or t_.get("alone_on_pull_requests") != 0:
     bad.append("flaky: a pull request with no base stood alone on its own passes: %r" % t_)
+# A report group and a suite print alike. The group's passes must never separate
+# the suite's failures, which would turn a consistently failing test into a flake.
+rows = [_fr(i, i + 1, i % 2 == 0) for i in range(7)]
+suite_failure = grouped_case('name="api"', "<failure/>").replace("testsuites", "testsuite")
+reps = {x["id"]: {"r.xml": grouped_case('name="api"') if x["conclusion"] == "success" else suite_failure}
+        for x in rows}
+got, r = _flaky_rows(rows, reps)
+if r.returncode != 2 or "can't tell apart" not in r.stderr or "api/unit::Cart::total" not in r.stderr:
+    bad.append("flaky: a group hid a suite with the same name\n" + r.stdout + r.stderr)
+for x in rows:
+    if x["conclusion"] == "failure":
+        x["path"] = "other.yml"
+got, r = _flaky_rows(rows, reps)
+if not got or len(got["tests"]) != 1 or got["tests"][0]["alone_on_pull_requests"] != 0:
+    bad.append("flaky: a group in another workflow counted against a suite\n" + r.stdout + r.stderr)
+
 # --short over every report: T of Unit passing and T of Integration failing, in separate reports,
 # can't be matched by the short name.
 rows = [_fr(i, i + 1, i % 2 == 0) for i in range(5)]

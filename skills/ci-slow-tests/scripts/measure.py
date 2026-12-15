@@ -2431,6 +2431,10 @@ def junit_results(path):
     def add(fields, out):
         res.setdefault(json.dumps(fields), []).append(out)
 
+    def container(e):
+        # An unnamed group and one literally called "testsuites" can share a file.
+        return [local(e.tag), e.get("name") or "", e.get("file") or ""]
+
     def add_error(where, suites, file_, kind, element):
         # Use the message, else the whole text (a traceback can end with a note). Blank
         # addresses and numbers; keep only a digest since the message can hold a secret.
@@ -2452,14 +2456,18 @@ def junit_results(path):
         suites = [e for e in root.iter() if local(e.tag) == "testsuite"] or [root]
         for suite in suites:
           # The suite's whole nesting, outermost first, and the nearest file a suite names.
-          chain, e = [], suite
+          suite_path, suite_file, e = [], "", suite
           while e is not None:
-              if local(e.tag) == "testsuite":
-                  chain.append(e)
+              tag = local(e.tag)
+              if tag == "testsuite":
+                  suite_path.append(e.get("name") or "")
+                  suite_file = suite_file or e.get("file") or ""
+              elif tag == "testsuites" and (e.get("name") or e.get("file")):
+                  # A merged report can group projects here. Keep the group distinct from
+                  # a suite of the same name, but ignore an anonymous wrapper.
+                  suite_path.append(container(e))
               e = parent.get(e)
-          chain.reverse()
-          suite_path = [s.get("name") or "" for s in chain]
-          suite_file = next((s.get("file") for s in reversed(chain) if s.get("file")), "")
+          suite_path.reverse()
           # Errors on the suite itself are counted apart from tests (they aren't tests that ran),
           # by kind and message, so one replacing another of the same type (a cleanup error for
           # a collection error) shows; numbers in the message (times, ids) are blanked.
@@ -2502,7 +2510,7 @@ def junit_results(path):
             chain, x = [], e
             while x is not None:
                 if local(x.tag) in ("testsuite", "testsuites"):
-                    chain.append([x.get("name") or local(x.tag), x.get("file") or ""])
+                    chain.append(container(x))
                 x = parent.get(x)
             path_ = chain[::-1]
             efile = e.get("file") or ""
@@ -2533,8 +2541,9 @@ def junit_results(path):
 def show_test(t):
     parts = json.loads(t)
     where, suites = parts[0], parts[1]
-    # A container in a declared-totals key is [name, file]: shown with its file.
-    suites = [x if isinstance(x, str) else x[0] + (" [%s]" % x[1] if x[1] else "") for x in suites]
+    def label(tag, name, file_):
+        return (name or tag) + (" [%s]" % file_ if file_ else "")
+    suites = [x if isinstance(x, str) else label(*x) for x in suites]
     return "::".join(x for x in [where, "/".join(suites)] + parts[2:] if x)
 
 
@@ -2652,15 +2661,15 @@ def cmd_tests(a):
 CROSS_PRS = 3
 
 
-def failed_tests(folder, short=None):
+def failed_tests(folder, workflow, identities, short=False):
     """One run's test evidence, from every file under its folder: JUnit XML, and any
     failed.txt, one failing test name a line, for a suite that keeps no report. Returns
     (failed names, names a JUnit report shows passed, XML files that aren't JUnit), or None
     when the folder holds no evidence at all. A test that passed only on a retry inside the
     job (Surefire's flakyFailure and the like) failed. A test's name is its artifact folders
     (a matrix leg's) and its suites, class, file and name: folders named by number or attempt
-    and the report's file name are left out, so the same test matches across runs. With short
-    (a dict), names are the leg and the test's name, and short records what each stood for."""
+    and the report's file name are left out, so the same test matches across runs. With short,
+    names are the leg and the test's name. Each name must identify one test per workflow."""
     failed, passed, skipped, found, txt, junit = set(), set(), [], False, set(), set()
     attempts = {}  # attempt number: (failed, passed), for reports under attempt-N folders
     # A file's leg: its artifact folders, numbered and attempt folders left out and shard
@@ -2711,31 +2720,35 @@ def failed_tests(folder, short=None):
             res, errs, _ = junit_results(path)
             att = attempts.setdefault(attempt_of(path), (set(), set())) if attempt_of(path) is not None else None
             def name(fields):
-                if short is not None:
-                    # Shortened to the leg and the test's name, so it matches failed.txt lines
-                    # in the same leg's folder; over every report read, one short name must
-                    # stand for one suite, class and file.
-                    key = "::".join(x for x in (where, fields[-1]) if x)
-                    short.setdefault(key, set()).add(json.dumps(fields[1:]))
-                    return key
-                return show_test(json.dumps([where] + fields[1:]))
+                # Even full names can collide: a group and a suite both print as api/unit.
+                identity = json.dumps([where] + fields[1:])
+                key = "::".join(x for x in (where, fields[-1]) if x) if short else show_test(identity)
+                first = identities.setdefault((workflow, key), identity)
+                if first != identity:
+                    if short and show_test(first) != show_test(identity):
+                        die("--short can't tell apart the tests named %s in %s (%s; %s); leave --short off"
+                            % (key, workflow, show_test(first), show_test(identity)))
+                    die("flaky can't tell apart the tests named %s in %s; put their reports in separate"
+                        " artifact folders" % (show_test(identity), workflow))
+                return key
             for t, outs in res.items():
-                fields = json.loads(t)
-                junit.add(name(fields))  # every case's identity counts for --short, skipped ones too
+                key = name(json.loads(t))
+                junit.add(key)  # every case's identity counts, skipped ones too
                 if any(o in ("failed", "errored") for o in outs):
-                    failed.add(name(fields))
+                    failed.add(key)
                     if att:
-                        att[0].add(name(fields))
+                        att[0].add(key)
                 elif "passed" in outs:
-                    passed.add(name(fields))
+                    passed.add(key)
                     if att:
-                        att[1].add(name(fields))
+                        att[1].add(key)
             for k in errs:
                 fields = json.loads(k)
                 if fields[-1] == "(retried)":
-                    failed.add(name(fields[:-1]))
+                    key = name(fields[:-1])
+                    failed.add(key)
                     if att:
-                        att[0].add(name(fields[:-1]))
+                        att[0].add(key)
     if not found:
         return None if not skipped else ([], [], skipped, set(), set(), {}, dirs)
     # Attempts with a report read (JUnit or failed.txt): a folder of coverage alone is no report.
@@ -2767,7 +2780,7 @@ def cmd_flaky(a):
     if not os.path.isdir(a.reports):
         die("%s isn't a folder" % a.reports)
     reports, empty, not_junit, txt_names, junit_names, attempt_info = {}, [], [], set(), set(), {}
-    short_of = {} if a.short else None
+    identities = {}
     for d in sorted(os.listdir(a.reports)):
         folder = os.path.join(a.reports, d)
         if not os.path.isdir(folder):
@@ -2777,8 +2790,8 @@ def cmd_flaky(a):
         if int(d) not in by_id:
             die("%s holds reports of run %s, which isn't among the finished runs read from %s; read that run"
                 " too, or move its folder out, so its evidence isn't lost" % (folder, d, a.input))
-        got = failed_tests(folder, None if short_of is None else short_of.setdefault(
-            by_id[int(d)].get("path") or by_id[int(d)].get("name") or "", {}))
+        wf_ = line_of(by_id[int(d)])[0]
+        got = failed_tests(folder, wf_, identities, a.short)
         if got is not None:
             # Attempts with a report read, and attempt folders, for the complete-rerun list.
             attempt_info[int(d)] = (set(got[5]), got[6])
@@ -2788,18 +2801,10 @@ def cmd_flaky(a):
             continue
         reports[int(d)] = got[:2] + (got[5],)
         not_junit += [os.path.join(d, x) for x in got[2]]
-        wf_ = by_id[int(d)].get("path") or by_id[int(d)].get("name") or ""
         txt_names |= {(wf_, n) for n in got[3]}
         junit_names |= {(wf_, n) for n in got[4]}
     if not reports:
         die("no report in %s for any run in %s" % (a.reports, a.input))
-    # Per workflow: tests are reported per workflow, so one name in two workflows is fine.
-    twice = sorted((w, k) for w, m in (short_of or {}).items() for k, v in m.items() if len(v) > 1)
-    if twice:
-        w, k = twice[0]
-        die("--short can't tell apart the tests named %s in %s: the reports hold each under several classes or"
-            " suites (%s); leave --short off" % (k, w, "; ".join(
-                show_test(json.dumps([""] + json.loads(x))) for x in sorted(short_of[w][k])[:2])))
     tests = {}
     for rid, (failed, _, _) in reports.items():
         for t in failed:
