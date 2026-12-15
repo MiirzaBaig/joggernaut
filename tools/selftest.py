@@ -4034,6 +4034,30 @@ else:
     print("note never-laxer check not run: no base measure.py (set JOGGERNAUT_BASE_MEASURE to one, or run on"
           " a pull request's merge commit)")
 
+# tools/check.py's leak scan: a leak after an allowed address on the same line is still found
+import importlib.util  # noqa: E402
+_here = os.getcwd()
+_spec = importlib.util.spec_from_file_location("repo_check", os.path.join(ROOT, "tools/check.py"))
+repo_check = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(repo_check)  # chdirs to ROOT
+_t = tempfile.mkdtemp(prefix="joggernaut-selftest-")
+try:
+    os.chdir(_t)
+    _before = len(bad)
+    for text, flagged in (("Co-Authored-By: X <noreply@anthropic.com>\n", False),
+                          ("noreply@anthropic.com and bob" + "@gmail.com\n", True)):
+        with open("f.md", "w") as f:
+            f.write(text)
+        del repo_check.errors[:]
+        repo_check.check_leaks()
+        if bool(repo_check.errors) != flagged:
+            bad.append("check.py leak scan on %r: %r" % (text, repo_check.errors))
+    if len(bad) == _before:
+        print("ok   check.py leak scan finds a leak after an allowed address on the same line")
+finally:
+    os.chdir(_here)
+    shutil.rmtree(_t)
+
 # ci-guard's pre-push template, in scratch git repositories under each shell present
 import selftest_hook  # noqa: E402
 selftest_hook.selftest(bad)

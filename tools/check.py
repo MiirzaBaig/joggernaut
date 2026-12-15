@@ -149,8 +149,7 @@ def check_leaks():
                 continue
             for n, line in enumerate(text.splitlines(), 1):
                 for rx, what in LEAKS:
-                    m = rx.search(line)
-                    if m and m.group(0) not in LEAK_ALLOW:
+                    if any(m.group(0) not in LEAK_ALLOW for m in rx.finditer(line)):
                         err("%s:%d: looks like %s" % (path[2:], n, what))
 
 
